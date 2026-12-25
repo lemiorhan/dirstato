@@ -155,14 +155,15 @@ items.
 
 ### Columns
 
-| Column            | Meaning                                                              |
-| ----------------- | -------------------------------------------------------------------- |
-| size              | Disk usage in base 1024, the same measure as `du -skx`               |
-| %, bar            | Share of the parent folder                                           |
-| count             | Number of files in the subtree (folders are not counted)             |
-| date              | Newest file modification time in the subtree, as `YYYY-MM-DD`        |
-| `… N small items` | Items hidden below the minimum size, summed into one row per folder  |
-| `!`               | The folder could not be read; its size may be incomplete             |
+| Column             | Meaning                                                              |
+| ------------------ | -------------------------------------------------------------------- |
+| size               | Disk usage in base 1024, the same measure as `du -skx`               |
+| %, bar             | Share of the parent folder                                           |
+| count              | Number of files in the subtree (folders are not counted)             |
+| date               | Newest file modification time in the subtree, as `YYYY-MM-DD`        |
+| `… N small items`  | Items hidden below the minimum size, summed into one row per folder  |
+| `!`                | The folder could not be read; its size may be incomplete             |
+| `(not downloaded)` | A cloud folder whose contents are not on this disk                   |
 
 On narrow terminals the date column is dropped first, then the count. The
 widths are the `dropDateBelow` and `dropCountBelow` constants in
@@ -186,12 +187,19 @@ dirstato aims to agree with `du -skx` byte for byte:
   device, such as mounted volumes.
 - **Unreadable folders are marked, not fatal.** They get a `!`, keep their own
   blocks and the scan continues.
+- **Cloud folders are not downloaded.** A folder whose contents are only in
+  iCloud or another cloud service is marked `(not downloaded)` and counts the
+  blocks it occupies on this disk. This is the exception to matching `du`: `du`
+  does not turn downloads off, so it may download the folder and count more.
 
-These rules are pinned by tests that compare dirstato with `/usr/bin/du` on
+Except for the cloud folder rule, these rules are pinned by tests that compare dirstato with `/usr/bin/du` on
 fixture trees containing nested folders, hard links, symlinks, sparse files,
 unreadable folders and a mounted disk image: see
 [`internal/scan/scan_eval_test.go`](internal/scan/scan_eval_test.go)
 (`TestEvalScanMatchesDu`, `TestEvalRescanMatchesDu`, `TestEvalMountBoundary`).
+The cloud folder rule is checked by `TestEvalCloudDir` in
+[`internal/scan/iopolicy_test.go`](internal/scan/iopolicy_test.go), which needs
+a real cloud folder and is skipped unless `DIRSTATO_CLOUD_DIR` is set.
 
 ## Performance
 

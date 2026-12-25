@@ -64,7 +64,7 @@ var helpText = []string{
 	"  date             newest file modification time in the subtree",
 	"  … small items    total of the items hidden below the minimum size",
 	"  !                unreadable folder; its size may be incomplete",
-	"",
+	"  (not downloaded) cloud folder whose contents are not on this disk",
 	helpClose,
 }
 
@@ -95,7 +95,11 @@ func (m Model) render() string {
 		lines = append(lines, m.renderRow(m.rows[i], true))
 	}
 	if len(m.rows) == 0 {
-		lines = append(lines, dimStyle.Render("  (empty)"))
+		note := "  (empty)"
+		if m.cwd.NotDownloaded() {
+			note = "  (not downloaded)"
+		}
+		lines = append(lines, dimStyle.Render(note))
 		end++
 	}
 	for i := end - m.offset; i < h; i++ {

@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "1 file", instead of "1 files" and "1 folders".
 - Scanning no longer downloads iCloud and other cloud folders whose contents are
   not on the disk, which could make the scan hang. They are shown as
-  `(not downloaded)` and count only the blocks they occupy locally.
+  `(not downloaded)`, also when entered in the drill-down view, and count only
+  the blocks they occupy locally.
 
 ## [0.1.0] - 2026-11-25
 

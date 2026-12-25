@@ -38,7 +38,7 @@
     "  date             newest file modification time in the subtree",
     "  … small items    total of the items hidden below the minimum size",
     "  !                unreadable folder; its size may be incomplete",
-    "",
+    "  (not downloaded) cloud folder whose contents are not on this disk",
     HELP_CLOSE,
   ];
   const SORT_LABELS = ["size desc", "size asc", "name"];

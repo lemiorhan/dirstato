@@ -14,6 +14,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"golang.org/x/sys/unix"
 
 	"github.com/lemiorhan/dirstato/internal/scan"
 )
@@ -692,4 +693,77 @@ func TestRowSaysNotDownloaded(t *testing.T) {
 			t.Errorf("view %v: the local folder's row does not end with its name in\n%s", view, screen)
 		}
 	}
+}
+
+func TestDrillIntoNotDownloadedFolderDoesNotSayEmpty(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "root")
+	for _, name := range []string{"bare", "cloud"} {
+		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := scanned(t, root)
+	markNotDownloaded(t, find(t, m, "cloud"))
+	m.view = drillView
+	for _, tc := range []struct{ folder, want, not string }{
+		{"cloud", "  (not downloaded)", "(empty)"},
+		{"bare", "  (empty)", "(not downloaded)"},
+	} {
+		m.cwd = find(t, m, tc.folder)
+		m.rebuild()
+		screen := ansi.Strip(m.render())
+		if !endsSomeLine(screen, tc.want) || strings.Contains(screen, tc.not) {
+			t.Errorf("inside %s: want a line %q and no %q in\n%s", tc.folder, tc.want, tc.not, screen)
+		}
+	}
+}
+
+// TestEvalCloudFolderScreens needs a real cloud folder, like TestEvalCloudDir:
+// DIRSTATO_CLOUD_DIR=~/Library/"Mobile Documents" go test -run CloudFolder -v ./internal/ui
+func TestEvalCloudFolderScreens(t *testing.T) {
+	dir := os.Getenv("DIRSTATO_CLOUD_DIR")
+	if dir == "" {
+		t.Skip("DIRSTATO_CLOUD_DIR not set")
+	}
+	var dataless []string
+	var collect func(*scan.Node)
+	collect = func(n *scan.Node) {
+		var st unix.Stat_t
+		if err := unix.Lstat(n.Path(), &st); err == nil && n.Parent != nil && n.IsDir() && st.Flags&unix.SF_DATALESS != 0 {
+			dataless = append(dataless, n.Path())
+		}
+		for _, c := range n.Children {
+			collect(c)
+		}
+	}
+	collect(scanned(t, dir).tree.Root)
+	if len(dataless) == 0 {
+		t.Fatal("no dataless folder found, so nothing was checked")
+	}
+
+	for _, path := range dataless {
+		m := scanned(t, filepath.Dir(path))
+		// Wide, because a long name pushes the label off the end of its row.
+		m, _ = m.update(tea.WindowSizeMsg{Width: 400, Height: 40})
+		m, _ = m.update(press("tab"))
+		for range m.rows {
+			if selectedPath(m) == path {
+				break
+			}
+			m, _ = m.update(press("j"))
+		}
+		if got := selectedPath(m); got != path {
+			t.Errorf("no row for %s, the last one is %s", path, got)
+			continue
+		}
+		if screen := ansi.Strip(m.render()); !strings.Contains(screen, filepath.Base(path)+"/ (not downloaded)") {
+			t.Errorf("the row of %s has no label in\n%s", path, screen)
+		}
+		m, _ = m.update(press("enter"))
+		screen := ansi.Strip(m.render())
+		if !endsSomeLine(screen, "  (not downloaded)") || strings.Contains(screen, "(empty)") {
+			t.Errorf("inside %s: want (not downloaded) and no (empty) in\n%s", path, screen)
+		}
+	}
+	t.Logf("checked %d dataless folders", len(dataless))
 }
