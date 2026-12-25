@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-25
+
 ### Changed
 
 - The one-line key legend shown on short terminals leaves out `↑↓` so that it
@@ -46,5 +48,6 @@ First release. Install with `brew install lemiorhan/dirstato/dirstato`.
 - Help screen (`?`).
 - English user interface and command line messages.
 
-[Unreleased]: https://github.com/lemiorhan/dirstato/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/lemiorhan/dirstato/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/lemiorhan/dirstato/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/lemiorhan/dirstato/releases/tag/v0.1.0

@@ -51,7 +51,7 @@ size, `c` copy path (`pbcopy`), `r` rescan in place, `?` help, `q` quit.
 - Items under `--min` fold into one `… N small items` row per folder;
   unreadable folders are marked `!`.
 - Narrow terminals drop the date column first, then the count.
-- Licensed Apache 2.0. Current release 0.1.0 (2026-11-25).
+- Licensed Apache 2.0. Current release 0.1.1 (2026-12-25).
 
 ## Brand Commitments
 
