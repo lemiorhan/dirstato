@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not on the disk, which could make the scan hang. They are shown as
   `(not downloaded)`, also when entered in the drill-down view, and count only
   the blocks they occupy locally.
+- A long folder name no longer pushes the `!` or `(not downloaded)` mark off the
+  end of its row; the name is shortened instead, where the row has room for both.
+- Entering an unreadable folder in the drill-down view shows `(unreadable)`
+  instead of `(empty)`.
 
 ## [0.1.0] - 2026-11-25
 

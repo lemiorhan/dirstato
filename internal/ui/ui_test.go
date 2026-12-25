@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unsafe"
 	"weak"
 
 	tea "charm.land/bubbletea/v2"
@@ -565,6 +566,7 @@ func TestHelpAndLegendsFitAnEightyColumnTerminal(t *testing.T) {
 		{0, "dirstato · help"},
 		{1, "Keys"},
 		{15, "Columns"},
+		{22, "  (not downloaded) cloud folder whose contents are not on this disk"},
 		{len(lines) - 1, "Press ? or esc to close."},
 	} {
 		if got := strings.TrimRight(lines[c.line], " "); got != c.want {
@@ -647,12 +649,7 @@ func TestHeaderSaysFolderForOneUnreadable(t *testing.T) {
 	} {
 		root := filepath.Join(t.TempDir(), "root")
 		for i := range tc.locked {
-			dir := filepath.Join(root, fmt.Sprintf("locked%d", i))
-			write(t, filepath.Join(dir, "f"), 10)
-			if err := os.Chmod(dir, 0); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { os.Chmod(dir, 0o755) })
+			lockedFolder(t, filepath.Join(root, fmt.Sprintf("locked%d", i)))
 		}
 		m := scanned(t, root)
 		if h := ansi.Strip(strings.Join(m.header(), "\n")); !strings.HasSuffix(h, tc.want) {
@@ -718,12 +715,78 @@ func TestDrillIntoNotDownloadedFolderDoesNotSayEmpty(t *testing.T) {
 	}
 }
 
+func TestDrillIntoUnreadableFolderDoesNotSayEmpty(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "root")
+	lockedFolder(t, filepath.Join(root, "locked"))
+	m := scanned(t, root)
+	for _, key := range []string{"tab", "enter"} {
+		m, _ = m.update(press(key))
+	}
+	screen := ansi.Strip(m.render())
+	if !endsSomeLine(screen, "  (unreadable)") || strings.Contains(screen, "(empty)") {
+		t.Errorf("want (unreadable) and no (empty) in\n%s", screen)
+	}
+}
+
+func lockedFolder(t *testing.T, dir string) {
+	t.Helper()
+	write(t, filepath.Join(dir, "f"), 10)
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+}
+
+func selectedLine(m Model) string {
+	for _, l := range strings.Split(m.render(), "\n") {
+		if strings.Contains(l, "\x1b[7m") {
+			return strings.TrimRight(ansi.Strip(l), " ")
+		}
+	}
+	return ""
+}
+
+func TestLongFolderNameKeepsItsMark(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "root")
+	cloud, locked := "cloud"+strings.Repeat("c", 150), "locked"+strings.Repeat("l", 150)
+	write(t, filepath.Join(root, cloud, "f"), 10)
+	lockedFolder(t, filepath.Join(root, locked))
+	m := scanned(t, root)
+	markNotDownloaded(t, find(t, m, cloud))
+	m, _ = m.update(press("tab"))
+	for _, tc := range []struct {
+		width int
+		name  string
+		start string
+		end   string
+	}{
+		{120, cloud, "▸ cloudccc", "c… (not downloaded)"},
+		{80, cloud, "▸ cloudccc", "c… (not downloaded)"},
+		{80, locked, "▸ lockedll", "l… !"},
+		{40, cloud, "▸ cloudccc", "…"}, // too narrow for the mark: the name wins
+	} {
+		m, _ = m.update(tea.WindowSizeMsg{Width: tc.width, Height: 40})
+		m.selectNode(find(t, m, tc.name))
+		row := selectedLine(m)
+		if !strings.Contains(row, tc.start) || !strings.HasSuffix(row, tc.end) || ansi.StringWidth(row) > tc.width {
+			t.Errorf("width %d: row %q, want %q, then %q at the end", tc.width, row, tc.start, tc.end)
+		}
+	}
+}
+
 // TestEvalCloudFolderScreens needs a real cloud folder, like TestEvalCloudDir:
 // DIRSTATO_CLOUD_DIR=~/Library/"Mobile Documents" go test -run CloudFolder -v ./internal/ui
 func TestEvalCloudFolderScreens(t *testing.T) {
 	dir := os.Getenv("DIRSTATO_CLOUD_DIR")
 	if dir == "" {
 		t.Skip("DIRSTATO_CLOUD_DIR not set")
+	}
+	// First on a local folder: if Scan stops turning downloads off, the scans
+	// below would download the real one.
+	scanned(t, t.TempDir())
+	policy := [3]int32{0, 3, 0} // process scope, IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES
+	if _, _, errno := unix.Syscall(unix.SYS_IOPOLICYSYS, 1, uintptr(unsafe.Pointer(&policy)), 0); errno != 0 || policy[2] != 1 {
+		t.Fatalf("download policy after a scan = %d (%v), want 1 (off)", policy[2], errno)
 	}
 	var dataless []string
 	var collect func(*scan.Node)
@@ -743,8 +806,6 @@ func TestEvalCloudFolderScreens(t *testing.T) {
 
 	for _, path := range dataless {
 		m := scanned(t, filepath.Dir(path))
-		// Wide, because a long name pushes the label off the end of its row.
-		m, _ = m.update(tea.WindowSizeMsg{Width: 400, Height: 40})
 		m, _ = m.update(press("tab"))
 		for range m.rows {
 			if selectedPath(m) == path {
@@ -756,8 +817,8 @@ func TestEvalCloudFolderScreens(t *testing.T) {
 			t.Errorf("no row for %s, the last one is %s", path, got)
 			continue
 		}
-		if screen := ansi.Strip(m.render()); !strings.Contains(screen, filepath.Base(path)+"/ (not downloaded)") {
-			t.Errorf("the row of %s has no label in\n%s", path, screen)
+		if row := selectedLine(m); !strings.HasSuffix(row, " (not downloaded)") {
+			t.Errorf("the row of %s has no label: %q", path, row)
 		}
 		m, _ = m.update(press("enter"))
 		screen := ansi.Strip(m.render())

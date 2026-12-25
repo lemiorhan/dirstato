@@ -96,8 +96,11 @@ func (m Model) render() string {
 	}
 	if len(m.rows) == 0 {
 		note := "  (empty)"
-		if m.cwd.NotDownloaded() {
+		switch {
+		case m.cwd.NotDownloaded():
 			note = "  (not downloaded)"
+		case m.cwd.Unreadable():
+			note = "  (unreadable)"
 		}
 		lines = append(lines, dimStyle.Render(note))
 		end++
@@ -248,7 +251,7 @@ func (m Model) renderRow(r row, styled bool) string {
 	if m.view == treeView {
 		indent = strings.Repeat("  ", r.depth)
 	}
-	var name string
+	var name, mark string
 	switch {
 	case r.node == nil:
 		name = dim(fmt.Sprintf("  … %s small %s", formatCount(int64(r.hiddenCount)), plural(int64(r.hiddenCount), "item")))
@@ -263,17 +266,21 @@ func (m Model) renderRow(r row, styled bool) string {
 		}
 		name = marker + label
 		if r.node.Unreadable() {
-			name += " " + bad("!")
+			mark += " " + bad("!")
 		}
 		if r.node.NotDownloaded() {
-			name += " " + dim("(not downloaded)")
+			mark += " " + dim("(not downloaded)")
 		}
 	default:
 		name = "  " + r.node.Name
 	}
-	line := cols + " " + indent + name
-	return ansi.Truncate(line, m.width, "…")
+	left := cols + " " + indent
+	// A long name is shortened to keep the mark, but never below minNameWidth.
+	room := max(m.width-ansi.StringWidth(mark), ansi.StringWidth(left)+minNameWidth)
+	return ansi.Truncate(ansi.Truncate(left+name, room, "…")+mark, m.width, "…")
 }
+
+const minNameWidth = 12
 
 func bar(pct float64) string {
 	n := int(math.Round(pct / 100 * barWidth))

@@ -12,13 +12,23 @@ import (
 )
 
 func TestScanTurnsOffCloudDownloads(t *testing.T) {
+	requireScanTurnsOffDownloads(t)
+}
+
+func turnDownloadsOn(t *testing.T) {
+	t.Helper()
 	on := iopolParam{iopolScopeProcess, iopolTypeMaterializeDataless, 2}
 	must(t, iopolicy(iopolCmdSet, &on))
+}
+
+func requireScanTurnsOffDownloads(t *testing.T) {
+	t.Helper()
+	turnDownloadsOn(t)
 	scanOrFail(t, t.TempDir())
 	got := iopolParam{scope: iopolScopeProcess, kind: iopolTypeMaterializeDataless}
 	must(t, iopolicy(iopolCmdGet, &got))
 	if got.policy != 1 {
-		t.Errorf("materialize policy after Scan = %d, want 1 (IOPOL_MATERIALIZE_DATALESS_FILES_OFF)", got.policy)
+		t.Fatalf("materialize policy after Scan = %d, want 1 (IOPOL_MATERIALIZE_DATALESS_FILES_OFF)", got.policy)
 	}
 }
 
@@ -48,7 +58,12 @@ func TestEvalCloudDir(t *testing.T) {
 	if dir == "" {
 		t.Skip("DIRSTATO_CLOUD_DIR not set")
 	}
-	dir, err := filepath.Abs(dir)
+	// First on a local folder: if Scan stops turning downloads off, the scan
+	// below would download the real one.
+	requireScanTurnsOffDownloads(t)
+	dir, err := filepath.EvalSymlinks(dir)
+	must(t, err)
+	dir, err = filepath.Abs(dir)
 	must(t, err)
 	before := datalessDirs(t, dir)
 	if len(before) == 0 {
@@ -56,16 +71,15 @@ func TestEvalCloudDir(t *testing.T) {
 	}
 
 	// Back on, so that only Scan's own call keeps the folders from downloading.
-	on := iopolParam{iopolScopeProcess, iopolTypeMaterializeDataless, 2}
-	must(t, iopolicy(iopolCmdSet, &on))
+	turnDownloadsOn(t)
 	tree, err := Scan(context.Background(), dir, Options{}, nil)
 	must(t, err)
 
-	marked := map[string]bool{}
+	marked := map[string]int64{}
 	var collect func(*Node)
 	collect = func(n *Node) {
 		if n.NotDownloaded() {
-			marked[n.Path()] = true
+			marked[n.Path()] = n.Size
 			if n.Unreadable() {
 				t.Errorf("%s: dataless folder is marked unreadable", n.Path())
 			}
@@ -84,19 +98,25 @@ func TestEvalCloudDir(t *testing.T) {
 	t.Logf("dataless=%d files=%d errors=%d", len(before), tree.Root.Files, tree.Errors())
 }
 
-// datalessDirs lists the dataless folders under root without downloading them.
-func datalessDirs(t *testing.T, root string) map[string]bool {
+// datalessDirs maps the dataless folders on root's file system to the bytes
+// they occupy, without downloading them.
+func datalessDirs(t *testing.T, root string) map[string]int64 {
 	t.Helper()
 	must(t, disableDownloads())
-	found := map[string]bool{}
+	var rootSt unix.Stat_t
+	must(t, unix.Lstat(root, &rootSt))
+	found := map[string]int64{}
 	must(t, filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() {
 			return nil
 		}
 		var st unix.Stat_t
 		must(t, unix.Lstat(path, &st))
+		if st.Dev != rootSt.Dev {
+			return fs.SkipDir
+		}
 		if st.Flags&unix.SF_DATALESS != 0 {
-			found[path] = true
+			found[path] = st.Blocks * 512
 			return fs.SkipDir
 		}
 		return nil

@@ -192,14 +192,16 @@ dirstato aims to agree with `du -skx` byte for byte:
   blocks it occupies on this disk. This is the exception to matching `du`: `du`
   does not turn downloads off, so it may download the folder and count more.
 
-Except for the cloud folder rule, these rules are pinned by tests that compare dirstato with `/usr/bin/du` on
-fixture trees containing nested folders, hard links, symlinks, sparse files,
-unreadable folders and a mounted disk image: see
+Except for the cloud folder rule, these rules are pinned by tests that compare
+dirstato with `/usr/bin/du` on fixture trees containing nested folders, hard
+links, symlinks, sparse files, unreadable folders and a mounted disk image: see
 [`internal/scan/scan_eval_test.go`](internal/scan/scan_eval_test.go)
 (`TestEvalScanMatchesDu`, `TestEvalRescanMatchesDu`, `TestEvalMountBoundary`).
 The cloud folder rule is checked by `TestEvalCloudDir` in
-[`internal/scan/iopolicy_test.go`](internal/scan/iopolicy_test.go), which needs
-a real cloud folder and is skipped unless `DIRSTATO_CLOUD_DIR` is set.
+[`internal/scan/iopolicy_test.go`](internal/scan/iopolicy_test.go) and
+`TestEvalCloudFolderScreens` in
+[`internal/ui/ui_test.go`](internal/ui/ui_test.go). Both need a real cloud
+folder and are skipped unless `DIRSTATO_CLOUD_DIR` is set.
 
 ## Performance
 
