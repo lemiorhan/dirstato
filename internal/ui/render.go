@@ -261,6 +261,9 @@ func (m Model) renderRow(r row, styled bool) string {
 		if r.node.Unreadable() {
 			name += " " + bad("!")
 		}
+		if r.node.NotDownloaded() {
+			name += " " + dim("(not downloaded)")
+		}
 	default:
 		name = "  " + r.node.Name
 	}

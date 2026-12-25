@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -655,6 +656,40 @@ func TestHeaderSaysFolderForOneUnreadable(t *testing.T) {
 		m := scanned(t, root)
 		if h := ansi.Strip(strings.Join(m.header(), "\n")); !strings.HasSuffix(h, tc.want) {
 			t.Errorf("%d locked folders: header %q does not end with %q", tc.locked, h, tc.want)
+		}
+	}
+}
+
+// markNotDownloaded sets the flag through reflection: only a file provider can
+// create such a folder, and scan has no other way to build one.
+func markNotDownloaded(t *testing.T, n *scan.Node) {
+	t.Helper()
+	f := reflect.ValueOf(n).Elem().FieldByName("flags")
+	bits := (*uint8)(f.Addr().UnsafePointer())
+	orig := *bits
+	for i := range 8 {
+		*bits = orig | 1<<i
+		if n.NotDownloaded() {
+			return
+		}
+	}
+	t.Fatal("no flag makes NotDownloaded true")
+}
+
+func TestRowSaysNotDownloaded(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "root")
+	write(t, filepath.Join(root, "cloud", "f"), 10)
+	write(t, filepath.Join(root, "local", "f"), 10)
+	m := scanned(t, root)
+	markNotDownloaded(t, find(t, m, "cloud"))
+	for _, view := range []viewMode{treeView, drillView} {
+		m.view = view
+		screen := ansi.Strip(m.render())
+		if !endsSomeLine(screen, "▸ cloud/ (not downloaded)") {
+			t.Errorf("view %v: the cloud folder has no label in\n%s", view, screen)
+		}
+		if !endsSomeLine(screen, "▸ local/") {
+			t.Errorf("view %v: the local folder's row does not end with its name in\n%s", view, screen)
 		}
 	}
 }

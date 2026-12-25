@@ -22,6 +22,7 @@ const (
 	flagUnreadable
 	flagLinked // regular file with more than one hard link
 	flagShadow // hard link whose blocks are counted on another link
+	flagNotDownloaded
 )
 
 // Node keeps no full path: with millions of nodes the path strings would
@@ -40,6 +41,10 @@ type Node struct {
 
 func (n *Node) IsDir() bool      { return n.flags&flagDir != 0 }
 func (n *Node) Unreadable() bool { return n.flags&flagUnreadable != 0 }
+
+// NotDownloaded reports a cloud folder whose contents are not on this disk. Its
+// size is complete: what is missing occupies no blocks here.
+func (n *Node) NotDownloaded() bool { return n.flags&flagNotDownloaded != 0 }
 
 // Newest is the newest file mtime in the subtree, or the directory's own
 // mtime when the subtree holds no files.
@@ -94,6 +99,9 @@ func defaultWorkers() int { return 4 * runtime.NumCPU() }
 func Scan(ctx context.Context, path string, opts Options, p *Progress) (*Tree, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
+		return nil, err
+	}
+	if err := disableDownloads(); err != nil {
 		return nil, err
 	}
 	var st unix.Stat_t
@@ -163,6 +171,13 @@ func newWalker(ctx context.Context, dev int32, opts Options, p *Progress) *walke
 	}
 }
 
+func listFailure(err error) flags {
+	if errors.Is(err, unix.EDEADLK) {
+		return flagNotDownloaded
+	}
+	return flagUnreadable
+}
+
 func (w *walker) walk(dir *Node, path string) {
 	if w.ctx.Err() != nil {
 		return
@@ -172,12 +187,12 @@ func (w *walker) walk(dir *Node, path string) {
 
 	f, err := os.Open(path)
 	if err != nil {
-		dir.flags |= flagUnreadable
+		dir.flags |= listFailure(err)
 		return
 	}
 	names, err := f.Readdirnames(-1)
 	if err != nil {
-		dir.flags |= flagUnreadable
+		dir.flags |= listFailure(err)
 		if len(names) == 0 {
 			f.Close()
 			return
